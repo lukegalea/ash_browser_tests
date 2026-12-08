@@ -7,6 +7,10 @@ defmodule AshBrowserTests.JourneyToursTest do
   # journey the lock does not prove is checked on its declaration's tour.
   use AshBrowserTests.Case, async: true
 
+  # The journeys this suite walks close their step windows over the in-VM span
+  # sink a host's telemetry stack provides; the package's own suite has none.
+  @moduletag :trace_sink
+
   alias AshBrowserTests.Fixture.ApprovedRuns
   alias AshBrowserTests.Fixture.FormJourneys
   alias AshBrowserTests.Fixture.JourneyHost

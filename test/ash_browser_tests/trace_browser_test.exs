@@ -5,7 +5,7 @@ defmodule AshBrowserTests.TraceBrowserTest do
   # host's telemetry stack provides; the package's own suite has none.
   use AshBrowserTests.Case, async: true
 
-  @moduletag :browser
+  @moduletag :trace_sink
 
   alias AshBrowserTests.Fake
   alias AshBrowserTests.Fixture.Endpoint

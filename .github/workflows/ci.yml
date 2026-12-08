@@ -1,9 +1,11 @@
 name: CI
 on: [push, pull_request]
 
-# `mix test --exclude browser` is belt and braces: the suites tagged `:browser`
-# prove trace expectations against the in-VM span sink, which only a host's
-# telemetry stack provides, and test_helper.exs excludes them here. The
+# The trace suites are excluded as `:trace_sink` in test_helper.exs (they prove
+# expectations against the in-VM span sink, which only a host's telemetry stack
+# provides) and the surfaces generator's tests as `:generated`. A `:browser` tag
+# is not usable in this suite: the Playwright case reads it as a browser
+# selector, so `mix test --exclude browser` stays only as belt and braces. The
 # chromium-only suites (the `:e2e` tag) run: a chromium binary is on the runner.
 jobs:
   test:

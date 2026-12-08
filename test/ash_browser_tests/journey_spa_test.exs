@@ -7,6 +7,10 @@ defmodule AshBrowserTests.JourneySpaTest do
   # provider's plan and the app's description are global to the suite.
   use AshBrowserTests.Case, async: false
 
+  # The journeys this suite walks prove trace expectations against the in-VM span
+  # sink a host's telemetry stack provides; the package's own suite has none.
+  @moduletag :trace_sink
+
   import ExUnit.CaptureIO
   import ExUnit.CaptureLog
 

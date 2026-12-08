@@ -238,7 +238,7 @@ defmodule AshBrowserTests.TraceTest do
   describe "selection by key, against the real sink" do
     # These run against the in-VM span sink a host's telemetry stack provides; the
     # package's own suite has none, so they are excluded here.
-    @tag :browser
+    @tag :trace_sink
     test "a span from another test's key is not visible" do
       key_a = TestKey.from_owner(self()) <> "-a"
       key_b = TestKey.from_owner(self()) <> "-b"
@@ -268,7 +268,7 @@ defmodule AshBrowserTests.TraceTest do
       assert :ok = Trace.refute_span(key_b, "only-for-a")
     end
 
-    @tag :browser
+    @tag :trace_sink
     test "a span with a different key is dropped from a shared trace" do
       key = TestKey.from_owner(self()) <> "-shared"
       other = key <> "-other"
@@ -290,7 +290,7 @@ defmodule AshBrowserTests.TraceTest do
       refute "foreign" in names
     end
 
-    @tag :browser
+    @tag :trace_sink
     test "an unknown key is an empty result, and asserting on it fails" do
       assert {:ok, []} = Backend.spans_for("unknown-#{System.unique_integer()}", 0)
 
@@ -364,7 +364,7 @@ defmodule AshBrowserTests.TraceTest do
 
     # Runs against the in-VM span sink a host's telemetry stack provides; the
     # package's own suite has none, so it is excluded here.
-    @tag :browser
+    @tag :trace_sink
     test "against the real sink, the cursor's clock is the spans' clock, and a polled failure names the step" do
       key = TestKey.from_owner(self()) <> "-cursor"
       TestKey.put(key)

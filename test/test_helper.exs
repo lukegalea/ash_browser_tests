@@ -89,9 +89,12 @@ end
 
 Ecto.Adapters.SQL.Sandbox.mode(Repo, :manual)
 
-# `:browser` suites never run here: they need the in-VM span sink. `:e2e` runs
-# only when `chromium?` did.
+# The suites tagged `:trace_sink` prove trace expectations against the in-VM span
+# sink a host's telemetry stack provides; this package's own suite has none, so
+# they are excluded here. The surfaces generator's tests carry `generated:`
+# instead. The chromium-only suites (`:e2e`) are excluded too when no chromium
+# binary is present; config/test.exs then omits the executable path.
 ExUnit.start(
   capture_log: true,
-  exclude: [:live_backends, :browser] ++ if(chromium?, do: [], else: [:e2e])
+  exclude: [:live_backends, :trace_sink, :generated] ++ if(chromium?, do: [], else: [:e2e])
 )

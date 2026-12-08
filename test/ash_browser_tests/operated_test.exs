@@ -19,7 +19,7 @@ defmodule AshBrowserTests.OperatedTest do
 
   # The journeys this suite runs prove trace expectations against the in-VM span
   # sink a host's telemetry stack provides; the package's own suite has none.
-  @moduletag :browser
+  @moduletag :trace_sink
   @moduletag timeout: 300_000
 
   @env "JOURNEYS_CREDENTIALS_FILE"
