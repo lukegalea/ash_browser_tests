@@ -5,6 +5,10 @@ defmodule AshBrowserTests.JourneysTest do
     host: AshBrowserTests.Fixture.JourneyHost,
     journeys: [AshBrowserTests.Fixture.Journeys, AshBrowserTests.Fixture.FormJourneys],
     async: true
+
+  # The journeys these suites walk prove trace expectations against the in-VM span
+  # sink a host's telemetry stack provides; the package's own suite has none.
+  @moduletag :browser
 end
 
 defmodule AshBrowserTests.JourneysRunTest do
@@ -33,6 +37,7 @@ defmodule AshBrowserTests.JourneysRunTest do
   alias AshJourneys.Raster
   alias AshJourneys.Run
 
+  @moduletag :browser
   @moduletag screenshot: false
   @moduletag timeout: 180_000
 

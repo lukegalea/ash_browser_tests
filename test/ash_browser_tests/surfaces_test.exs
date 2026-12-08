@@ -7,6 +7,10 @@ defmodule AshBrowserTests.SurfacesTest do
   alias AshBrowserTests.Fixture.ServerChainSurfaces
   alias AshBrowserTests.Surfaces
 
+  # The generated surface actions prove trace chains against the in-VM span sink a
+  # host's telemetry stack provides; the package's own suite has none.
+  @moduletag :browser
+
   @tag allow_browser_failures: true
   test "a console error on a surface fails its generated test", context do
     assert_raise ExUnit.AssertionError, ~r/fixture console error/, fn ->

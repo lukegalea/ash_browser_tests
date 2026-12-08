@@ -14,7 +14,7 @@ defmodule AshBrowserTests.Fixture.OperatedServer do
   alias AshBrowserTests.Fixture.Repo
 
   # The configuration the peer needs from this VM.
-  @apps [:ash_browser_tests, :phoenix, :ash, :ash_enterprise_telemetry, :opentelemetry]
+  @apps [:ash_browser_tests, :phoenix, :ash]
 
   @doc """
   Starts the deployment and returns `{peer, base_url}`. `accounts` are the
@@ -42,8 +42,7 @@ defmodule AshBrowserTests.Fixture.OperatedServer do
         :ash_postgres,
         :phoenix,
         :bandit,
-        :req,
-        :ash_enterprise_telemetry
+        :req
       ])
 
     config =
@@ -85,13 +84,6 @@ defmodule AshBrowserTests.Fixture.OperatedServer do
     Ecto.Migrator.run(Repo, [{1, Migration}, {2, GadgetMigration}, {3, GizmoMigration}], :up,
       all: true,
       log: false
-    )
-
-    AshEnterprise.Telemetry.setup(
-      otp_app: :ash_browser_tests,
-      repo_prefixes: [[:ash_browser_tests, :fixture, :repo]],
-      browser_context: true,
-      db_statement: :enabled
     )
 
     :ok

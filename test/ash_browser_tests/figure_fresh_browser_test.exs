@@ -17,7 +17,7 @@ defmodule AshBrowserTests.FigureFreshBrowserTest do
         |> hd()
 
   @moduletag browser_pool: false
-  @moduletag executable_path: Keyword.fetch!(@pool, :executable_path)
+  @moduletag executable_path: Keyword.get(@pool, :executable_path)
   @moduletag screenshot: false
   @moduletag timeout: 300_000
 
