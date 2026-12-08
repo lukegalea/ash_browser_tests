@@ -7,6 +7,10 @@ defmodule AshBrowserTests.FigureFreshBrowserTest do
   # confirm dialog's text in the cold run's "removed" figure.
   use AshBrowserTests.Case, async: true
 
+  # The journey run closes its step windows over the in-VM span sink a host's
+  # telemetry stack provides; the package's own suite has none.
+  @moduletag :trace_sink
+
   alias AshBrowserTests.Fixture.JourneyHost
   alias AshBrowserTests.Fixture.Journeys, as: Passing
   alias AshBrowserTests.Journeys
@@ -17,7 +21,7 @@ defmodule AshBrowserTests.FigureFreshBrowserTest do
         |> hd()
 
   @moduletag browser_pool: false
-  @moduletag executable_path: Keyword.fetch!(@pool, :executable_path)
+  @moduletag executable_path: Keyword.get(@pool, :executable_path)
   @moduletag screenshot: false
   @moduletag timeout: 300_000
 

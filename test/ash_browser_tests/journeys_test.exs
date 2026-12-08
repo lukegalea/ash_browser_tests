@@ -1,10 +1,15 @@
 defmodule AshBrowserTests.JourneysTest do
   @moduledoc false
   # The generated suite: one test per journey and locale the fixture declares.
+  # The journeys prove trace expectations against the in-VM span sink a host's
+  # telemetry stack provides; the package's own suite has none. The tag rides the
+  # using options because module tags apply only to tests defined after them, and
+  # the generator defines these.
   use AshBrowserTests.Journeys,
     host: AshBrowserTests.Fixture.JourneyHost,
     journeys: [AshBrowserTests.Fixture.Journeys, AshBrowserTests.Fixture.FormJourneys],
-    async: true
+    async: true,
+    trace_sink: true
 end
 
 defmodule AshBrowserTests.JourneysRunTest do
@@ -33,6 +38,7 @@ defmodule AshBrowserTests.JourneysRunTest do
   alias AshJourneys.Raster
   alias AshJourneys.Run
 
+  @moduletag :trace_sink
   @moduletag screenshot: false
   @moduletag timeout: 180_000
 

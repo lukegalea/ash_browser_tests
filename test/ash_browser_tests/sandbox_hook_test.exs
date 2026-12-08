@@ -90,7 +90,7 @@ defmodule AshBrowserTests.SandboxHookTest do
   end
 
   describe "with a sandboxed user agent" do
-    test "sets the test key, allows the process and is idempotent" do
+    test "decodes the sandbox agent and is idempotent without the host telemetry module" do
       owner = start_supervised!({Task, fn -> Process.sleep(:infinity) end})
       Ecto.Adapters.SQL.Sandbox.start_owner!(AshBrowserTests.Fixture.Repo, [])
 
@@ -107,7 +107,10 @@ defmodule AshBrowserTests.SandboxHookTest do
       socket = socket(%{user_agent: user_agent}, false)
       :telemetry.execute(@mount, %{system_time: 1}, %{socket: socket})
       assert all_attached?()
-      assert AshEnterprise.Telemetry.TestKey.current() == TestKey.from_owner(self())
+
+      # A host that takes this package without the telemetry package gets a no-op:
+      # the key is only stamped when its module is present.
+      assert TestKey.put(TestKey.from_owner(self())) == :ok
     end
 
     test "attach/1 twice is fine" do

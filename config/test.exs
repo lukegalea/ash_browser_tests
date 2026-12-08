@@ -1,23 +1,25 @@
 import Config
 
-chromium =
-  System.get_env("E2E_CHROMIUM") || System.find_executable("chromium") ||
-    raise """
-    ash_browser_tests needs a Chromium binary: enter the devenv shell, which provides
-    it, or set E2E_CHROMIUM. Playwright's own browser download is not used.
-    """
+# A chromium binary for the `:e2e` suites. Playwright's own browser download is
+# not used. When none is present the browser suites are excluded instead (see
+# test_helper.exs) and no pool is ever checked out, so the key is simply omitted.
+chromium = System.get_env("E2E_CHROMIUM") || System.find_executable("chromium")
+
+pool =
+  [id: :chromium_pool, browser: :chromium, size: 2] ++
+    if(chromium, do: [executable_path: chromium], else: [])
 
 config :phoenix_test,
   otp_app: :ash_browser_tests,
   endpoint: AshBrowserTests.Fixture.Endpoint,
   playwright: [
     browser_pool: :chromium_pool,
-    browser_pools: [[id: :chromium_pool, browser: :chromium, size: 2, executable_path: chromium]],
+    browser_pools: [pool],
     # A module holds its browser from setup_all to its last test, and the pool has two, so a
     # module queues behind every other one. The library's default checkout bound is one
     # minute, which a suite that outlasts it on a slow runner turns into "failure on
     # setup_all" for the modules still waiting (CI run 46550367491). The bound that means
-    # anything is the whole suite's run, as in the host's own config (config/test.exs).
+    # anything is the whole suite's run.
     browser_pool_checkout_timeout: 10 * 60_000,
     assets_dir: "./test/playwright",
     timeout: 30_000,
@@ -47,19 +49,6 @@ config :ash_browser_tests, AshBrowserTests.Fixture.Repo,
 config :ash_browser_tests, ecto_repos: [AshBrowserTests.Fixture.Repo]
 config :ash_browser_tests, ash_domains: [AshBrowserTests.Fixture.Domain]
 
-# What `AshEnterprise.Telemetry.processors/1` generates, written out because config
-# files load before the package compiles.
-config :opentelemetry,
-  processors: [
-    {AshEnterprise.Telemetry.SpanProcessor, %{}},
-    {AshEnterprise.Telemetry.TraceSink.Processor, %{}}
-  ]
-
-config :ash_enterprise_telemetry, :trace_sink?, true
-config :ash_enterprise_telemetry, :trace_sink, ring_size: 5_000, max_spans: 200_000
-config :ash_enterprise_telemetry, :browser_ingest, enabled: true, rate_limit: 100_000
-
-config :ash, :tracer, [AshEnterprise.Telemetry.AshTracer]
 config :ash, :disable_async?, true
 config :ash, default_string_length_count: :codepoints
 config :ash, :validate_domain_inclusion?, false

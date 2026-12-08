@@ -362,7 +362,6 @@ defmodule AshBrowserTests.Fixture.WidgetsLive do
 
   alias AshBrowserTests.Fixture.Widget
   alias AshBrowserTests.Fixture.Worker
-  alias AshEnterprise.Telemetry
 
   @impl true
   def mount(params, _session, socket) do
@@ -474,7 +473,6 @@ defmodule AshBrowserTests.Fixture.WidgetsLive do
 
   defp call_fake(url) do
     Req.new(url: url <> "/called", retry: false)
-    |> Telemetry.Req.attach()
     |> Req.post!(json: %{"from" => "fixture"})
   end
 end
@@ -1259,7 +1257,6 @@ defmodule AshBrowserTests.Fixture.Endpoint do
   )
 
   plug(Phoenix.Ecto.SQL.Sandbox)
-  plug(AshEnterprise.Telemetry.OtlpIngest)
 
   plug(Plug.Static, at: "/assets", from: Path.expand("static", __DIR__))
 
@@ -1273,12 +1270,6 @@ defmodule AshBrowserTests.Fixture.Endpoint do
     at: "/vendor/live_view",
     from: {:phoenix_live_view, "priv/static"},
     only: ~w(phoenix_live_view.min.js)
-  )
-
-  plug(Plug.Static,
-    at: "/vendor/telemetry",
-    from: {:ash_enterprise_telemetry, "priv/js"},
-    only: ~w(socket_tracing.js)
   )
 
   plug(Plug.Parsers, parsers: [:urlencoded, :json], json_decoder: Jason)

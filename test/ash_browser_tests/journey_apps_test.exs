@@ -6,6 +6,11 @@ defmodule AshBrowserTests.JourneyAppsTest do
   # browser context.
   use AshBrowserTests.Case, async: true
 
+  # The journeys this suite walks prove trace expectations against the in-VM span
+  # sink a host's telemetry stack provides; the package's own suite has none. The
+  # tag sits above the doctest: module tags apply only to tests defined after them.
+  @moduletag :trace_sink
+
   alias AshBrowserTests.Fixture.AppJourneys
   alias AshBrowserTests.Fixture.AppsHost
   alias AshBrowserTests.Fixture.ScopedJourneys

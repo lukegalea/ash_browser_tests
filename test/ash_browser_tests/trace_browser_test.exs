@@ -1,8 +1,11 @@
 defmodule AshBrowserTests.TraceBrowserTest do
   @moduledoc false
   # Real browser, real LiveView, real Postgres: the chain assertions run over spans
-  # that Chromium and the server actually produced.
+  # that Chromium and the server actually produced. They need the in-VM span sink a
+  # host's telemetry stack provides; the package's own suite has none.
   use AshBrowserTests.Case, async: true
+
+  @moduletag :trace_sink
 
   alias AshBrowserTests.Fake
   alias AshBrowserTests.Fixture.Endpoint
