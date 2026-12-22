@@ -44,6 +44,8 @@ defmodule AshBrowserTests.MixProject do
 
   defp deps do
     [
+      # Test-only: the static checks behind test/serial_files_guard_test.exs.
+      {:scoped_env, github: "lukegalea/scoped_env", tag: "v0.1.0", only: :test, runtime: false},
       # --- The browser harness -----------------------------------------------------
       {:phoenix_test, "~> 0.14"},
       {:phoenix_test_playwright, "~> 0.19", runtime: false},
