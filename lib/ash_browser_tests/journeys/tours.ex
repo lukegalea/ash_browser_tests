@@ -268,6 +268,31 @@ if Code.ensure_loaded?(AshJourneys.Tour) do
     end
 
     @doc """
+    Plays `tour_step` for a step that expects to be refused. The page may not offer the
+    act the tour points at (the bar says that no act is offered, or the door is closed),
+    and a tour cannot point at what is not drawn: then the step is checked for what it
+    can be, that the anchor names nothing on the page. A page that does draw the element
+    is played as any step's is. Nothing is watched, as no action is expected to get through.
+    """
+    @spec play_refused!(struct(), t() | map(), Tour.t(), Tour.step()) :: struct()
+    def play_refused!(conn, %{scripts: scripts} = tours, tour, tour_step) do
+      {conn, _state} = Settle.wait!(conn)
+      :ok = inject!(conn, scripts)
+      await_anchor(conn, tour_step.anchor, deadline())
+
+      drawn? =
+        tour_step.anchor == nil or
+          eval(conn, """
+          (() => {
+            const found = window.#{@global}.resolveAnchor(#{Jason.encode!(tour_step.anchor)})
+            return !(found.error === "missing" || found.noRow)
+          })()
+          """) == true
+
+      if drawn?, do: play!(conn, tours, tour, tour_step, false), else: conn
+    end
+
+    @doc """
     After the step's first action: requires that one of the events it caused
     passed through the element the tour pointed at (step 4 of the moduledoc), and
     stops watching. Raises `ExUnit.AssertionError` otherwise.

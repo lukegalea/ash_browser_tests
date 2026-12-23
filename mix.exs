@@ -53,7 +53,7 @@ defmodule AshBrowserTests.MixProject do
   defp deps do
     [
       # Test-only: the static checks behind test/serial_files_guard_test.exs.
-      {:scoped_env, github: "lukegalea/scoped_env", tag: "v0.2.0", only: :test, runtime: false},
+      {:scoped_env, github: "lukegalea/scoped_env", tag: "v0.3.0", runtime: false},
       # The Iron Laws judge (scripts/iron-laws.sh).
       {:ash_agent_tools, github: "lukegalea/ash_agent_tools", only: :dev, runtime: false},
       # --- The browser harness -----------------------------------------------------
