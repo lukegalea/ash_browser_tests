@@ -7,10 +7,6 @@ defmodule AshBrowserTests.JourneyAnchorsTest do
   # read. A failure is never recorded as a pass.
   use AshBrowserTests.Case, async: true
 
-  # The journeys this suite walks prove trace expectations against the in-VM span
-  # sink a host's telemetry stack provides; the package's own suite has none.
-  @moduletag :trace_sink
-
   require Ash.Query
 
   alias AshBrowserTests.Fixture.AnchorJourneys
@@ -122,6 +118,16 @@ defmodule AshBrowserTests.JourneyAnchorsTest do
     assert [{"page", "gizmos.page", forward}, {"page", "gizmos.page", back}] = anchored(manifest)
     assert %{"path" => "/query/page", "before" => "1", "after" => "2"} = forward
     assert %{"path" => "/query/page", "before" => "2", "after" => "1"} = back
+  end
+
+  # The page left was reading in the test's one sandboxed connection. A read cut off while it
+  # holds that connection takes it, and the world in it, away from the page gone back to.
+  @tag browser_context_opts: Journeys.framing("en")
+  test "back from a page still reading leaves the list its rows", context do
+    manifest = run!(context, :goes_back_from_a_page_still_reading)
+
+    assert manifest.status == :passed
+    assert {"back", "gizmos.history", _restored} = manifest |> anchored() |> Enum.at(1)
   end
 
   # Each fails at its second step, naming the reason, and the third never runs.

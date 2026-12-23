@@ -1,0 +1,14 @@
+[
+ {
+  "law": "11",
+  "file": "lib/ash_browser_tests/sandbox_hook.ex",
+  "text": "def handle_event(event, _measurements, metadata, config) do",
+  "reason": "A :telemetry handler, not a LiveView event. It receives LiveView and endpoint telemetry inside the BEAM in a test-only package; no client reaches it."
+ },
+ {
+  "law": "11",
+  "file": "lib/ash_browser_tests/trace.ex",
+  "text": "def handle_event(filters \\\\ []), do: [name: ~r/handle_event/] ++ filters",
+  "reason": "A span matcher that builds a keyword list for trace assertions. It is not a LiveView callback and takes no client input."
+ }
+]

@@ -362,6 +362,7 @@ defmodule AshBrowserTests.Fixture.WidgetsLive do
 
   alias AshBrowserTests.Fixture.Widget
   alias AshBrowserTests.Fixture.Worker
+  alias AshEnterprise.Telemetry
 
   @impl true
   def mount(params, _session, socket) do
@@ -473,6 +474,7 @@ defmodule AshBrowserTests.Fixture.WidgetsLive do
 
   defp call_fake(url) do
     Req.new(url: url <> "/called", retry: false)
+    |> Telemetry.Req.attach()
     |> Req.post!(json: %{"from" => "fixture"})
   end
 end
@@ -543,14 +545,36 @@ defmodule AshBrowserTests.Fixture.JourneyWidgetsLive do
   @impl true
   def render(%{evidence: true} = assigns) do
     ~H"""
+    <%!-- The page's chrome, outside the surface region: the host's `chrome/0`
+         names it, so a step's text reads it before the surface's. --%>
+    <header id="widgets-chrome">
+      <a href="/journey/widgets?evidence=1">Back to the start</a>
+    </header>
     <main>
       <a2ui-surface data-surface="widgets" data-model={Jason.encode!(model(@widgets, @huge))}>
         {widgets(assigns)}
         <p id="session">Session key: {AshBrowserTests.Fixture.Seeded.jwt()}</p>
+        <%!-- aria-current, which Playwright's ARIA snapshot leaves out: a link to
+             the view the page is on, one that is not, and a current link in a
+             host's shadow root, as a summary card draws its own. --%>
+        <nav aria-label="Views">
+          <a href="/journey/widgets?evidence=1" aria-current="page">All widgets</a>
+          <a href="/journey/widgets?evidence=1&amp;view=active">Active widgets</a>
+        </nav>
+        <current-card></current-card>
       </a2ui-surface>
       <a2ui-surface :if={@double} data-surface="widgets" data-model="{}"></a2ui-surface>
     </main>
     <script phx-no-curly-interpolation>
+      if (!customElements.get("current-card")) {
+        customElements.define("current-card", class extends HTMLElement {
+          connectedCallback() {
+            if (this.shadowRoot) return
+            this.attachShadow({mode: "open"}).innerHTML =
+              '<a href="/journey/widgets?evidence=1&view=active" aria-current="true">3 Active</a>'
+          }
+        })
+      }
       if (!customElements.get("a2ui-surface")) {
         customElements.define("a2ui-surface", class extends HTMLElement {
           get surface() {
@@ -912,9 +936,13 @@ defmodule AshBrowserTests.Fixture.JourneyGizmosLive do
   # `forgetful` ignores the address's `q` when it mounts (going back starts
   # over), and
   # `double_surface` binds the surface twice, so its state cannot be read.
+  # `slow_read` breaks nothing: its page, once connected, reads the database for half a
+  # second in a task of its own and is busy until the answer lands, as a page that loads
+  # its data after it mounts.
   use Phoenix.LiveView
 
   alias AshBrowserTests.Fixture.Gizmo
+  alias AshBrowserTests.Fixture.Repo
 
   @page_size 2
 
@@ -929,11 +957,25 @@ defmodule AshBrowserTests.Fixture.JourneyGizmosLive do
        anchors: Map.new(manifest.anchors, &{&1.id, &1}),
        fault: params["fault"],
        gizmos: if(connected?(socket), do: read_gizmos(), else: []),
+       reading?: params["fault"] == "slow_read",
        query: query_state(%{}),
        revealed: nil,
        opened: nil
-     )}
+     )
+     |> slow_read()}
   end
+
+  defp slow_read(%{assigns: %{fault: "slow_read"}} = socket) do
+    if connected?(socket),
+      do: start_async(socket, :slow_read, fn -> Repo.query!("SELECT pg_sleep(0.5)") end),
+      else: socket
+  end
+
+  defp slow_read(socket), do: socket
+
+  @impl true
+  def handle_async(:slow_read, {:ok, _read}, socket),
+    do: {:noreply, assign(socket, :reading?, false)}
 
   @impl true
   def handle_params(%{"id" => id}, _uri, socket),
@@ -957,7 +999,7 @@ defmodule AshBrowserTests.Fixture.JourneyGizmosLive do
     assigns = assign(assigns, :shown, shown(assigns.gizmos, assigns.query))
 
     ~H"""
-    <main>
+    <main aria-busy={to_string(@reading?)}>
       <a2ui-surface data-surface={@manifest.surface_id} data-model={Jason.encode!(model(@shown))}>
         <h1 id="title">Gizmos</h1>
         <nav id="tabs">
@@ -971,16 +1013,38 @@ defmodule AshBrowserTests.Fixture.JourneyGizmosLive do
         <div id="cards">
           <%= for card <- ~w(open closed) do %>
             <% anchor = @anchors["gizmos.card." <> card] %>
-            <span {attr(anchor.selector)}>
-              <button
-                type="button"
-                phx-click="card"
-                phx-value-card={card}
-                disabled={@fault == "disabled_card"}
+            <%!-- The open card as a host draws a summary card over a table: a
+                custom element whose own link lives in its shadow root, with
+                sub-links slotted into it, each with a link of its own. The
+                closed card stays a plain wrapper around a button, so both
+                shapes a card anchor lands on share the page. --%>
+            <%= if card == "open" do %>
+              <stat-card
+                {attr(anchor.selector)}
+                href={card_href(assigns, anchor)}
+                aria-disabled={if @fault == "disabled_card", do: "true"}
               >
-                {anchor.label}
-              </button>
-            </span>
+                <span slot="label">{anchor.label}</span>
+                <card-link
+                  href={card_href(assigns, @anchors["gizmos.card.closed"])}
+                  data-phx-link="patch"
+                  data-phx-link-state="push"
+                >
+                  1 stashed
+                </card-link>
+              </stat-card>
+            <% else %>
+              <span {attr(anchor.selector)}>
+                <button
+                  type="button"
+                  phx-click="card"
+                  phx-value-card={card}
+                  disabled={@fault == "disabled_card"}
+                >
+                  {anchor.label}
+                </button>
+              </span>
+            <% end %>
           <% end %>
         </div>
         <div data-a2ui-id={@table.component_id}>
@@ -1078,6 +1142,17 @@ defmodule AshBrowserTests.Fixture.JourneyGizmosLive do
       [name, value] -> [{name, value}]
       [name] -> [{name, true}]
     end
+  end
+
+  # The address a summary card links to: the list filtered to what the card
+  # selects, as a host's card link does. The fault rides along, so a journey
+  # that clicks through stays on its broken page.
+  defp card_href(assigns, anchor) do
+    params =
+      %{"q" => %{"preset" => "current", "filters" => anchor.filters, "page" => 1}}
+      |> then(&if(f = assigns.fault, do: Map.put(&1, "fault", f), else: &1))
+
+    "/journey/gizmos?" <> Plug.Conn.Query.encode(params)
   end
 
   defp model(shown) do
@@ -1180,6 +1255,72 @@ defmodule AshBrowserTests.Fixture.WhoamiLive do
   def render(assigns), do: ~H(<p id="whoami">{@user}</p>)
 end
 
+defmodule AshBrowserTests.Fixture.JoinLive do
+  @moduledoc false
+  # A page whose LiveView takes `?ms=` to join, the way a loaded server answers
+  # late, or whose join crashes with `?crash=1`.
+  use Phoenix.LiveView
+
+  @impl true
+  def mount(params, _session, socket) do
+    if connected?(socket) do
+      if params["crash"] == "1", do: raise("fixture join crash")
+      Process.sleep(String.to_integer(params["ms"] || "0"))
+    end
+
+    {:ok, socket}
+  end
+
+  @impl true
+  def render(assigns), do: ~H(<div id="joined">Joined page</div>)
+end
+
+defmodule AshBrowserTests.Fixture.ShapesLive do
+  @moduledoc false
+  # The shapes `AshBrowserTests.Browser.native/0` must resolve, static markup
+  # over the probe elements the page's `app.js` defines: a slot's fallback
+  # button with something slotted over it, a hidden first control ahead of a
+  # drawn one, a link inside the button that is the control, a closed shadow
+  # root, and a wrapper around a disabled button.
+  use Phoenix.LiveView
+
+  @impl true
+  def mount(_params, _session, socket), do: {:ok, socket}
+
+  @impl true
+  def render(assigns) do
+    ~H"""
+    <main id="shapes">
+      <x-fallback id="filled-fallback">
+        <button id="slotted" type="button">slotted</button>
+      </x-fallback>
+      <x-fallback id="empty-fallback"></x-fallback>
+      <x-hidden-first id="hidden-first"></x-hidden-first>
+      <x-link-first id="link-first"></x-link-first>
+      <x-closed id="closed-root">
+        <button id="light-button" type="button">light</button>
+      </x-closed>
+      <span id="disabled-wrapper">
+        <button id="disabled-button" type="button" disabled>wrapped</button>
+      </span>
+      <%!-- The card the anchors walk (an x-tip ahead of the card's own link,
+          a slotted sub-link), for the shapes test to pin native(): its own
+          link, never the tip's button, never the sub-link. --%>
+      <stat-card id="tipped-card" href="/shapes?tipped=own">
+        <span slot="label">Tipped</span>
+        <card-link
+          href="/shapes?tipped=sublink"
+          data-phx-link="patch"
+          data-phx-link-state="push"
+        >
+          a sub-link
+        </card-link>
+      </stat-card>
+    </main>
+    """
+  end
+end
+
 defmodule AshBrowserTests.Fixture.PlainLive do
   @moduledoc false
   use Phoenix.LiveView
@@ -1222,6 +1363,8 @@ defmodule AshBrowserTests.Fixture.Router do
     live("/busy", BusyLive)
     live("/whoami", WhoamiLive)
     live("/plain", PlainLive)
+    live("/shapes", ShapesLive)
+    live("/join", JoinLive)
     live("/console-error", PlainLive)
     live("/page-error", PlainLive)
     live("/fetches-500", PlainLive)
@@ -1257,6 +1400,7 @@ defmodule AshBrowserTests.Fixture.Endpoint do
   )
 
   plug(Phoenix.Ecto.SQL.Sandbox)
+  plug(AshEnterprise.Telemetry.OtlpIngest)
 
   plug(Plug.Static, at: "/assets", from: Path.expand("static", __DIR__))
 
@@ -1270,6 +1414,12 @@ defmodule AshBrowserTests.Fixture.Endpoint do
     at: "/vendor/live_view",
     from: {:phoenix_live_view, "priv/static"},
     only: ~w(phoenix_live_view.min.js)
+  )
+
+  plug(Plug.Static,
+    at: "/vendor/telemetry",
+    from: {:ash_enterprise_telemetry, "priv/js"},
+    only: ~w(socket_tracing.js)
   )
 
   plug(Plug.Parsers, parsers: [:urlencoded, :json], json_decoder: Jason)

@@ -5,11 +5,17 @@ defmodule AshBrowserTests.MixProject do
   OpenTelemetry spans, fake outbound services, and a generator that derives a test
   for every surface a host declares.
 
-  A sparse package of the ash_enterprise repository, for `:test` only. Run its own
-  suite from this directory (`README.md`).
+  For `:test` only. This repository is its one home: a host takes it as a git
+  dependency, and changes are made here.
   """
 
   use Mix.Project
+
+  @description """
+  Real-browser tests for Phoenix and Ash applications: a Playwright case, a test generated
+  for every declared surface, a runner for declared journeys, and assertions on the trace
+  each test produced.
+  """
 
   def project do
     [
@@ -18,6 +24,8 @@ defmodule AshBrowserTests.MixProject do
       elixir: "~> 1.18",
       elixirc_paths: elixirc_paths(Mix.env()),
       start_permanent: false,
+      description: @description,
+      source_url: "https://github.com/lukegalea/ash_browser_tests",
       # `Rows` and `Tables` live in `lib/` and call modules this package only
       # takes for its own suite: `ash` is `only: :test` here, and `ash_a2ui` is
       # optional on top of that. Compiling anywhere those are absent emits
@@ -46,6 +54,8 @@ defmodule AshBrowserTests.MixProject do
     [
       # Test-only: the static checks behind test/serial_files_guard_test.exs.
       {:scoped_env, github: "lukegalea/scoped_env", tag: "v0.2.0", only: :test, runtime: false},
+      # The Iron Laws judge (scripts/iron-laws.sh).
+      {:ash_agent_tools, github: "lukegalea/ash_agent_tools", only: :dev, runtime: false},
       # --- The browser harness -----------------------------------------------------
       {:phoenix_test, "~> 0.14"},
       {:phoenix_test_playwright, "~> 0.19", runtime: false},
@@ -96,15 +106,14 @@ defmodule AshBrowserTests.MixProject do
     ] ++ telemetry_dep() ++ fixture_deps()
   end
 
-  # The trace helpers read this repository's telemetry package. A host that takes
-  # this package as a sparse git dependency declares the telemetry package itself;
-  # here, the sibling directory is present and the suite uses it by path.
+  # The trace helpers read spans from the telemetry package, which lives in the
+  # ash_enterprise repository. A host declares it itself; this suite takes it from there,
+  # so the trace assertions are tested here and not only in a host.
   defp telemetry_dep do
-    if File.exists?(Path.expand("../telemetry/mix.exs", __DIR__)) do
-      [{:ash_enterprise_telemetry, path: "../telemetry", only: :test}]
-    else
-      []
-    end
+    [
+      {:ash_enterprise_telemetry,
+       github: "lukegalea/ash_enterprise", sparse: "telemetry", only: :test}
+    ]
   end
 
   # The fixture application in test/support: a real Postgres resource behind a
