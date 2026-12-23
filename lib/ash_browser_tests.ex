@@ -17,7 +17,7 @@ defmodule AshBrowserTests do
 
       AshBrowserTests.start!(endpoint: MyAppWeb.Endpoint)
 
-  `README.md` has the whole adoption recipe.
+  `guides/using-it.md` has the whole adoption recipe.
   """
 
   alias AshBrowserTests.SandboxHook

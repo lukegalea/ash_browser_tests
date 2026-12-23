@@ -11,7 +11,7 @@ defmodule AshBrowserTests.Fixture.JourneySurfaces do
 
   # The gizmos surface with one fault (`JourneyGizmosLive`'s `?fault=`).
   @faults ~w(no_tab hidden_sort disabled_card inert_sort inert_reveal inert_primary forgetful
-             double_surface)a
+             double_surface slow_read)a
   @faulty Enum.map(@faults, &:"gizmos_#{&1}")
 
   @doc false
@@ -120,6 +120,10 @@ defmodule AshBrowserTests.Fixture.JourneyHost do
 
   @impl true
   def mask(:as_of), do: "#as-of"
+
+  # The widgets page's chrome, and one no page draws (left out of every step).
+  @impl true
+  def chrome, do: ["#widgets-chrome", "#no-such-chrome"]
 
   # The fixture has no audit table: the test is told what the runner asked
   # about, and checks it is what the step traced and did. A test tagged

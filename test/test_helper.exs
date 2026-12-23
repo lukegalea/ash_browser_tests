@@ -65,36 +65,20 @@ Application.put_env(
     name: Oban,
     repo: Repo,
     testing: :manual,
+    engine: AshEnterprise.Telemetry.ObanEngine,
     queues: false,
     plugins: false
   )
 
-# The suites tagged `:browser` prove trace expectations against the in-VM span sink
-# a host's telemetry stack provides; this package's own suite has none, so they are
-# excluded here. The chromium-only suites (`:e2e`) are excluded too when no chromium
-# binary is present; config/test.exs then omits the executable path.
-chromium? =
-  System.get_env("E2E_CHROMIUM") not in [nil, ""] or
-    not is_nil(System.find_executable("chromium"))
+AshEnterprise.Telemetry.setup(
+  otp_app: :ash_browser_tests,
+  repo_prefixes: [[:ash_browser_tests, :fixture, :repo]],
+  browser_context: true,
+  db_statement: :enabled
+)
 
-# `AshBrowserTests.start!/1` boots the Playwright supervisor, whose config
-# validation wants the node driver under assets_dir. Without chromium no browser
-# suite will run (and `mix test` may be run without a node installation), so only
-# the sandbox hook is attached.
-if chromium? do
-  AshBrowserTests.start!(endpoint: Endpoint)
-else
-  AshBrowserTests.SandboxHook.attach()
-end
+AshBrowserTests.start!(endpoint: Endpoint)
 
 Ecto.Adapters.SQL.Sandbox.mode(Repo, :manual)
 
-# The suites tagged `:trace_sink` prove trace expectations against the in-VM span
-# sink a host's telemetry stack provides; this package's own suite has none, so
-# they are excluded here. The surfaces generator's tests carry `generated:`
-# instead. The chromium-only suites (`:e2e`) are excluded too when no chromium
-# binary is present; config/test.exs then omits the executable path.
-ExUnit.start(
-  capture_log: true,
-  exclude: [:live_backends, :trace_sink, :generated] ++ if(chromium?, do: [], else: [:e2e])
-)
+ExUnit.start(capture_log: true, exclude: [:live_backends])

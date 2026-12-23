@@ -1,0 +1,76 @@
+{
+  "status": {
+    "stage": "early",
+    "note": "0.x and git only. It runs ash_enterprise's browser tier in CI."
+  },
+  "spectrum": {
+    "rung": "substrate",
+    "note": "It proves what a page did. It decides nothing about the domain."
+  },
+  "links": {
+    "domain_map": "https://github.com/lukegalea/ash_enterprise/blob/main/docs/DOMAIN-MAP.md",
+    "spectrum": "https://github.com/lukegalea/ash_enterprise/blob/main/docs/manifesto/08-models-observe-declarations-decide.md#the-spectrum"
+  },
+  "works_with": [
+    {
+      "package": "ash_journeys",
+      "enables": "Declared journeys walked in a real browser, a test per journey and locale, with the run manifest and figures that approval reads.",
+      "evidence": "lib/ash_browser_tests/journeys.ex"
+    },
+    {
+      "package": "ash_a2ui",
+      "enables": "A generated test per table, filter preset and row action, read from the surface's own manifest.",
+      "evidence": "lib/ash_browser_tests/tables.ex"
+    },
+    {
+      "package": "ash_enterprise_telemetry",
+      "enables": "Assertions on the spans each test produced, from the browser's click to the database query.",
+      "evidence": "lib/ash_browser_tests/backend/trace_sink.ex"
+    }
+  ],
+  "surfaces": [
+    {
+      "name": "`AshBrowserTests.Case`",
+      "kind": "test case: sign-in, a key per test, failure capture",
+      "evidence": "lib/ash_browser_tests/case.ex"
+    },
+    {
+      "name": "`AshBrowserTests.Surfaces`",
+      "kind": "generator: a test per declared surface and action",
+      "evidence": "lib/ash_browser_tests/surfaces.ex"
+    },
+    {
+      "name": "`AshBrowserTests.Tables`",
+      "kind": "generator: a test per table and preset",
+      "evidence": "lib/ash_browser_tests/tables.ex"
+    },
+    {
+      "name": "`AshBrowserTests.Journeys`",
+      "kind": "runner for declared journeys",
+      "evidence": "lib/ash_browser_tests/journeys.ex"
+    },
+    {
+      "name": "`AshBrowserTests.Trace`",
+      "kind": "assertions on spans",
+      "evidence": "lib/ash_browser_tests/trace.ex"
+    },
+    {
+      "name": "`AshBrowserTests.Fake`",
+      "kind": "stand-ins for outbound HTTP services",
+      "evidence": "lib/ash_browser_tests/fake.ex"
+    },
+    {
+      "name": "`mix ash_browser_tests.test`, `.report`",
+      "kind": "mix tasks: run the tier, render the report",
+      "evidence": "lib/mix/tasks/ash_browser_tests.report.ex"
+    }
+  ],
+  "example": "test/ash_browser_tests/surfaces_test.exs",
+  "limits": [
+    "For the test environment only. It is never part of a release.",
+    "Trace assertions need the telemetry package set up in the host. Everything else works without it.",
+    "Chromium only. No other browser is tested.",
+    "It does not download a browser: the environment supplies Chromium.",
+    "The host writes its own sign-in and declares its own surfaces. There is no installer."
+  ]
+}

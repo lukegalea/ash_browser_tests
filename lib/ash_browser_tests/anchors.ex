@@ -19,6 +19,7 @@ defmodule AshBrowserTests.Anchors do
   alias AshBrowserTests.Browser
   alias AshBrowserTests.Settle
 
+  @connection PlaywrightEx.Supervisor.Connection
   @wait_ms 15_000
   @poll_ms 100
 
@@ -80,8 +81,11 @@ defmodule AshBrowserTests.Anchors do
   end
 
   @doc """
-  Clicks the native control under the shown element `selector` names (inside a
-  shown `scope`, when given). Returns `false` when there is none to click.
+  Clicks the native control the shown element `selector` names stands for
+  (inside a shown `scope`, when given): the element itself when it is a native
+  control, else the control its own shadow root renders, else the first native
+  control under it — a summary card's own link, never a link slotted into it.
+  Returns `false` when there is none to click.
   """
   @spec click(struct(), String.t() | nil, String.t()) :: boolean()
   def click(conn, scope, selector) do
@@ -142,8 +146,10 @@ defmodule AshBrowserTests.Anchors do
       %{"found" => 0, "href" => href} when is_nil(path) ->
         {:ok, %{href: href, value: nil}}
 
-      %{"found" => found} ->
-        {:error, "surface #{inspect(surface_id)} is bound #{found} times on the page, not once"}
+      %{"found" => found, "href" => href} ->
+        {:error,
+         "surface #{inspect(surface_id)} is bound #{found} times on the page, not once " <>
+           "(the page is at #{URI.parse(href).path})"}
 
       :navigating ->
         {:error, "the page is navigating"}
@@ -211,20 +217,36 @@ defmodule AshBrowserTests.Anchors do
     end
   end
 
-  @doc "Goes back one entry in the browser's history, as the Back button does."
+  @doc """
+  Goes back one entry in the browser's history, as the Back button does.
+
+  The driver presses Back and answers once the page it leads to is committed, whether
+  that is a new document or the same one at another address. `history.back()` run in the
+  page cannot say that: the navigation it starts may destroy the page before the page has
+  answered, and the call then fails although Back worked.
+
+  It leaves the page at once, as the button does. In a test whose pages share its one
+  sandboxed connection, wait for the page to settle first (`AshBrowserTests.Settle.wait!/2`):
+  a read cut off while it holds that connection takes the connection with it.
+  """
   @spec back(struct()) :: struct()
   def back(conn) do
-    true = eval(conn, "(() => { window.history.back(); return true })()")
-    conn
+    message = %{guid: conn.page_id, method: :go_back, params: %{wait_until: :commit}}
+
+    case PlaywrightEx.Connection.send(@connection, message, @wait_ms) do
+      %{error: error} ->
+        raise ExUnit.AssertionError, message: "the browser did not go back: #{inspect(error)}"
+
+      _went_back ->
+        conn
+    end
   end
 
   defp helpers_js do
     """
+    #{Browser.native()}
     const box = (el) => !!(el.offsetParent || el.getClientRects().length)
     const shown = (el) => box(el) || [...el.children, ...(el.shadowRoot ? el.shadowRoot.children : [])].some(shown)
-    const native = (el) => el.matches("button, a, input, select, textarea")
-      ? el
-      : [el, ...(el.shadowRoot ? [el.shadowRoot] : [])].flatMap((root) => deep(root, "button, a"))[0] || el
     const disabled = (el) => {
       const target = native(el)
       return !!(target.disabled || target.getAttribute("aria-disabled") === "true" ||
