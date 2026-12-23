@@ -281,7 +281,9 @@ if Code.ensure_loaded?(AshJourneys.Info) do
     alias AshBrowserTests.Journeys.Session
     alias AshBrowserTests.Journeys.Tours
     alias AshBrowserTests.Journeys.Untranslated
+    alias AshBrowserTests.LayoutTab
     alias AshBrowserTests.Ledger
+    alias AshBrowserTests.Pressed
     alias AshBrowserTests.RowActions
     alias AshBrowserTests.Trace
     alias AshBrowserTests.Trace.Cursor
@@ -1420,6 +1422,7 @@ if Code.ensure_loaded?(AshJourneys.Info) do
         correlation_id: nil,
         span_ids: [],
         unconfirmed: nil,
+        pressed: nil,
         acted: [],
         bound: %{},
         tasks: [],
@@ -1519,7 +1522,22 @@ if Code.ensure_loaded?(AshJourneys.Info) do
     # What the step checks of its surface's tour (`AshBrowserTests.Journeys.Tours`).
     defp tour_check(%{tours: nil} = run, _step, _surface), do: {run, :none}
 
-    defp tour_check(run, step, surface) do
+    # A step that expects to be refused is played as `Tours.play_refused!/4`: the page may not
+    # draw the act the tour anchors on, and then the check is that the anchor names nothing.
+    # GAP: a tour step for a press that is expected to be refused (lukegalea/ash_journeys),
+    # and the pinned bar's locators (ash_a2ui#423).
+    defp tour_check(run, %{body: body} = step, surface) do
+      {run, check} = tour_check_of(run, step, surface)
+
+      if Enum.any?(body, &match?(%Dsl.Expect{refused: true}, &1)),
+        do: {run, refused_check(check)},
+        else: {run, check}
+    end
+
+    defp refused_check({:check, tour, tour_step, _acts?}), do: {:check_refused, tour, tour_step}
+    defp refused_check(other), do: other
+
+    defp tour_check_of(run, step, surface) do
       {tours, check} =
         Tours.check(
           run.tours,
@@ -1562,6 +1580,7 @@ if Code.ensure_loaded?(AshJourneys.Info) do
       do:
         struct in ([
                      Dsl.RowAction,
+                     Dsl.Press,
                      Dsl.Fill,
                      Dsl.NextStep,
                      Dsl.Back,
@@ -1697,6 +1716,12 @@ if Code.ensure_loaded?(AshJourneys.Info) do
     end
 
     defp act(acc, {:tour_acted, {:refused, _message}}), do: acc
+    defp act(acc, {:tour_acted, {:check_refused, _tour, _tour_step}}), do: acc
+
+    defp act(acc, {:tour, {:check_refused, tour, tour_step}}) do
+      acc = put_conn(acc, Tours.play_refused!(conn(acc), acc.run.tours, tour, tour_step))
+      %{acc | tour_checked: true}
+    end
 
     defp act(acc, %Dsl.Figure{frame: :dialog} = figure), do: capture(acc, figure)
     defp act(acc, %Dsl.Figure{} = figure), do: acc |> confirm_pending() |> capture(figure)
@@ -1906,11 +1931,55 @@ if Code.ensure_loaded?(AshJourneys.Info) do
       if row_action.confirm, do: %{acc | unconfirmed: action}, else: acc
     end
 
+    # A pinned act: pressed through the bar's control (`AshBrowserTests.Pressed`), and what the
+    # page answered is kept for the `expect` that follows. A run fails here when a press that
+    # nothing said would be refused was not pressed, so that a refusal is never read as a success.
+    defp act(acc, %Dsl.Press{} = press) do
+      acc = confirm_pending(acc)
+      act = pinned_act!(acc, press.act)
+      what = "press #{inspect(press.act)}"
+      {conn, outcome} = Pressed.press(conn(acc), act, press.values)
+      acc = %{put_conn(acc, conn) | pressed: outcome}
+
+      case {outcome, refusal_expected?(acc)} do
+        {:pressed, false} ->
+          acc
+
+        {{:refused, _why}, true} ->
+          acc
+
+        {{:refused, why}, false} ->
+          raise ExUnit.AssertionError,
+            message:
+              "#{what}: the page turned it down (#{inspect(why)}) and the step does not expect that"
+
+        {{:not_offered, status}, _expected} ->
+          raise ExUnit.AssertionError,
+            message:
+              "#{what}: the act is #{status} on the page; the page does not offer it to this person"
+
+        {:pressed, true} ->
+          raise ExUnit.AssertionError,
+            message: "#{what}: the step expects it to be refused, and the page took the press"
+      end
+    end
+
+    # A tab the page's own layout draws (`l.tab.<column>`) changes no state of the data model: the
+    # control says it is selected (`AshBrowserTests.LayoutTab`).
     defp act(acc, %Dsl.Tab{anchor: id}) do
       anchor = anchor!(acc, id, :tab)
       preset = to_string(anchor.preset)
 
-      change_state(acc, anchor, "tab #{inspect(id)}", nil, anchor.selector, &(&1 == preset))
+      if anchor.state == nil and anchor.table == nil do
+        acc = confirm_pending(acc)
+
+        case LayoutTab.select(conn(acc), anchor.selector) do
+          :ok -> acc
+          {:error, why} -> raise ExUnit.AssertionError, message: "tab #{inspect(id)}: #{why}"
+        end
+      else
+        change_state(acc, anchor, "tab #{inspect(id)}", nil, anchor.selector, &(&1 == preset))
+      end
     end
 
     defp act(acc, %Dsl.SelectCard{anchor: id}) do
@@ -2043,6 +2112,7 @@ if Code.ensure_loaded?(AshJourneys.Info) do
       |> expect_trace(expect)
       |> expect_audit(expect)
       |> expect_record(expect)
+      |> expect_refused(expect)
     end
 
     defp act(acc, {:expect_part, :shows, expect}), do: expect_shows(acc, expect)
@@ -2125,6 +2195,60 @@ if Code.ensure_loaded?(AshJourneys.Info) do
 
         true ->
           nil
+      end
+    end
+
+    # `expect refused: true`: the press that precedes it was turned down. `act/2` of the press has
+    # already failed the run when it was not, and when a press the step did not expect to be
+    # refused was; what is left to check here is that the step pressed something at all, so that
+    # the refusal is a measurement and not a claim.
+    defp expect_refused(acc, %Dsl.Expect{refused: true}) do
+      case acc.pressed do
+        {:refused, _why} ->
+          acc
+
+        # An `open` the person may not make: the app answers the page's address with a refusal
+        # (unauthorised, forbidden or not found), which the navigation entry records.
+        nil ->
+          case Pressed.door_status(conn(acc)) do
+            status when status in [401, 403, 404] ->
+              # The browser logs the refused navigation as a console error: it is the
+              # refusal this step expects, so it is consumed here and no other.
+              _ =
+                FailureCapture.take(
+                  Map.fetch!(acc.run.captures, acc.step.as),
+                  ~r/status of #{status}/
+                )
+
+              %{acc | pressed: {:refused, "the page answered #{status}"}}
+
+            status ->
+              raise ExUnit.AssertionError,
+                message:
+                  "expect refused: nothing was pressed, and the page answered #{inspect(status)}, " <>
+                    "not a refusal"
+          end
+
+        other ->
+          raise ExUnit.AssertionError,
+            message: "expect refused: the page answered #{inspect(other)}, not a refusal"
+      end
+    end
+
+    defp expect_refused(acc, _expect), do: acc
+
+    defp refusal_expected?(acc),
+      do: Enum.any?(acc.step.body, &match?(%Dsl.Expect{refused: true}, &1))
+
+    defp pinned_act!(acc, name) do
+      case manifest!(acc) do
+        %{pinned_acts: %{actions: actions}} ->
+          Enum.find(actions, &(&1.name == name)) ||
+            raise ExUnit.AssertionError,
+              message: "press #{inspect(name)}: the page pins no such act"
+
+        _none ->
+          raise ExUnit.AssertionError, message: "press #{inspect(name)}: the page pins no acts"
       end
     end
 
@@ -2418,7 +2542,14 @@ if Code.ensure_loaded?(AshJourneys.Info) do
     defp expect_record(%{run: %{mode: :operated}} = acc, _expect), do: acc
 
     defp expect_record(acc, %Dsl.Expect{record: {binding, expected}}) do
-      record = acc.run |> binding!(binding) |> Ash.reload!(authorize?: false)
+      record = binding!(acc.run, binding)
+
+      # A record keeps the instant it was read at, and a temporal one reloads as of then: the
+      # step's write is after it. Read it as of now.
+      record =
+        if Ash.Resource.Info.temporal?(record.__struct__),
+          do: Ash.reload!(record, authorize?: false, as_of: DateTime.utc_now()),
+          else: Ash.reload!(record, authorize?: false)
 
       mismatches =
         Enum.flat_map(expected, fn {attribute, value} ->
@@ -2872,6 +3003,7 @@ if Code.ensure_loaded?(AshJourneys.Info) do
                     Dsl.OpenRow,
                     Dsl.Search,
                     Dsl.RowAction,
+                    Dsl.Press,
                     Dsl.Click,
                     Dsl.Select
                   ] ++ @anchored
@@ -2943,7 +3075,7 @@ if Code.ensure_loaded?(AshJourneys.Info) do
          when struct in @interactions do
       interaction =
         node
-        |> Map.take(["surface", "id", "form", "table", "anchor"])
+        |> Map.take(["surface", "id", "act", "form", "table", "anchor"])
         |> Map.merge(%{
           "node" => index,
           "type" => node["type"],
