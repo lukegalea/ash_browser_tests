@@ -57,3 +57,16 @@ names or tags in config or scripts by hand.
 - `expect request:` proves a request was made and answered below 400; with a
   `backend` for the app, it also proves the server's span by the request's trace id.
 - An `await` that times out errors the step instead of failing it.
+
+## Before writing your own test support
+
+- A browser test is `use AshBrowserTests.Case`: it tags `:e2e`, gives each test a
+  `:test_key` for its traces, and fails on an unexpected console error, page error or
+  5xx (`@tag allow_browser_failures: true` opts out).
+- `AshBrowserTests.Surfaces` generates a test per surface and action a host declares,
+  and `AshBrowserTests.Tables` one per A2UI table and preset. Both fail on anything
+  neither exercised nor waived with a reason. Declare there; do not hand-write a
+  page-opens test.
+- For an outside service, start `AshBrowserTests.Fake` (`Fake.LLM` for a model
+  provider, `Fake.DSN` for error tracking) and point the application at
+  `Fake.url/1`. A `Req.Test` stub cannot see the processes a browser starts.
